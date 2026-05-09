@@ -1,0 +1,53 @@
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: alarm-db
+    environment:
+      POSTGRES_DB: alarmdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d alarmdb"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  mqtt:
+    image: eclipse-mosquitto:2
+    container_name: alarm-mqtt
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  backend:
+    build: ./backend
+    container_name: alarm-backend
+    environment:
+      PORT: 8207
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/alarmdb?schema=public
+      MQTT_URL: mqtt://mqtt:1883
+      MQTT_TOPIC: alarm/events
+      LOG_LEVEL: info
+    depends_on:
+      db:
+        condition: service_healthy
+      mqtt:
+        condition: service_started
+    ports:
+      - "8207:8207"
+
+  frontend:
+    build: ./frontend
+    container_name: alarm-frontend
+    depends_on:
+      - backend
+    ports:
+      - "3207:3207"
+
+volumes:
+  postgres_data:
